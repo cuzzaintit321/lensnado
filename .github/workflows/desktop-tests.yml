@@ -1,22 +1,62 @@
 name: Desktop regression tests
+
 on:
   push:
   pull_request:
   workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Install dependencies
+
+      - name: Install runtime and verification dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-pyqt5
-      - name: Check installer syntax
-        run: bash -n install.sh
-      - name: Run regression tests
+          sudo apt-get install -y \
+            python3-pyqt5 \
+            libqt5svg5 \
+            qt5-image-formats-plugins \
+            shellcheck \
+            desktop-file-utils \
+            python3-venv
+          python3 -m venv /tmp/ci-tools
+          /tmp/ci-tools/bin/pip install --no-cache-dir ruff bandit
+
+      - name: Validate shell installer
         run: |
-          QT_QPA_PLATFORM=offscreen /usr/bin/python3 -m unittest -v test_viewer
+          bash -n install.sh
+          shellcheck install.sh
+          bash install.sh --help
+
+      - name: Lint and security scan Python source
+        run: |
+          /tmp/ci-tools/bin/ruff check .
+          /tmp/ci-tools/bin/bandit -c pyproject.toml -r lensnado.py
+          /usr/bin/python3 -m compileall -q lensnado.py test_viewer.py
+
+      - name: Verify CLI flags headless
+        run: |
+          /usr/bin/python3 lensnado.py --help
+          /usr/bin/python3 lensnado.py --version
+
+      - name: Run offscreen Qt regression tests
+        run: |
+          QT_QPA_PLATFORM=offscreen /usr/bin/python3 -W error::ResourceWarning -m unittest -v test_viewer
+
+      - name: Smoke test user installation and desktop entry validation
+        run: |
+          HOME_TMP="$(mktemp -d)"
+          HOME="$HOME_TMP" LENSNADO_PYTHON=/usr/bin/python3 bash install.sh
+          test -x "$HOME_TMP/.local/bin/lensnado"
+          desktop-file-validate "$HOME_TMP/.local/share/applications/lensnado.desktop"
+          rm -rf "$HOME_TMP"
