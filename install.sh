@@ -96,19 +96,20 @@ install -d -m 755 "$app_dir" "$bin_dir" "$apps_dir"
 install -m 644 "$script_dir/lensnado.py" "$script_dir/lensnado.png" "$app_dir/"
 
 launcher_tmp=""
-desktop_tmp=""
+desktop_stage=""
 cleanup_tmp() {
   if [[ -n "$launcher_tmp" ]]; then
     rm -f "$launcher_tmp"
   fi
-  if [[ -n "$desktop_tmp" ]]; then
-    rm -f "$desktop_tmp"
+  if [[ -n "$desktop_stage" ]]; then
+    rm -rf "$desktop_stage"
   fi
 }
 trap cleanup_tmp EXIT
 
 launcher_tmp="$(mktemp "$bin_dir/.lensnado.XXXXXX")"
-desktop_tmp="$(mktemp "$apps_dir/.lensnado.desktop.XXXXXX")"
+desktop_stage="$(mktemp -d "$apps_dir/.lensnado-stage.XXXXXX")"
+desktop_tmp="$desktop_stage/lensnado.desktop"
 
 printf '#!/usr/bin/env bash\nset -euo pipefail\nexec %q %q "$%s"\n' \
   "$python_bin" "$app_dir/lensnado.py" "@" > "$launcher_tmp"
